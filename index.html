@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Dry Tide</title>
-<meta name="claude:search" content="Dry Tide is an original real-time strategy game set on a drained ocean floor. You gather pearls, grow a base, hatch crab, manta and hermit-crab war machines, and destroy the rival Urchin Court. Works by touch or mouse, with a minimap, fog, three difficulty levels and an autosave. Also: RTS, base building game, war strategy game.">
+<meta name="claude:search" content="Dry Tide is an original real-time strategy game set on a drained ocean floor. You gather pearls, grow a base, hatch crab, manta and hermit-crab war machines, and destroy the rival Urchin Court. Play alone against the computer or against another person online with a room code. Works by touch or mouse, with a minimap, fog, three difficulty levels and an autosave. Also: RTS, base building game, war strategy game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
 <style>
@@ -41,6 +41,9 @@ button:focus-visible{outline:3px solid var(--lemon);outline-offset:1px}
 h1{font:400 clamp(44px,12vw,64px)/1 "Lilita One",Rubik,sans-serif;margin:0 0 8px}
 #panel p{margin:0 0 14px;max-width:62ch}#panel ul{margin:0 0 16px;padding-left:20px;font-size:15px}#panel li{margin:3px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.row button{flex:1 1 90px;font-size:16px}
+#mp h2{font:400 24px/1.1 "Lilita One",Rubik,sans-serif;margin:6px 0 6px}#mp p{font-size:15px;margin-bottom:10px}
+#code{display:block;font:400 52px/1.1 "Lilita One",Rubik,sans-serif;letter-spacing:.12em;color:var(--lemon);margin-bottom:10px;user-select:text;-webkit-user-select:text}
+#room{flex:2 1 120px;min-height:44px;font:500 18px Rubik,sans-serif;text-transform:uppercase;background:#1b0922;color:var(--foam);border:2px solid #8a5a92;border-radius:12px;padding:0 12px;user-select:text;-webkit-user-select:text;touch-action:manipulation}#room::placeholder{text-transform:none;color:#c9a5cd}#room:focus-visible{outline:3px solid var(--lemon)}
 .go{background:var(--lemon)!important;color:var(--deep)!important;font-weight:700!important}
 </style></head><body>
 <div id="top"><span id="pearl"></span><b id="money">0</b><span id="rate"></span><button id="snd" aria-pressed="true">Sound on</button><button id="pause">Pause</button></div>
@@ -50,7 +53,11 @@ h1{font:400 clamp(44px,12vw,64px)/1 "Lilita One",Rubik,sans-serif;margin:0 0 8px
 <button id="army">All fighters</button><button id="box">Box select</button><button id="stop" hidden>Stop</button><button id="clear" hidden>Deselect</button><button id="undo" hidden>Cancel last order</button></div></div>
 <div id="tray"></div>
 <div id="over"><canvas id="hero"></canvas><div id="panel"><h1 id="ttl">Dry Tide</h1><p id="msg">The ocean has drained and pearls lie loose on the seabed. Grow a base, hatch an army, and break every building of the Urchin Court.</p>
-<div class="row" id="starts"><button class="go" id="cont" hidden>Continue</button><button data-l="0">Calm</button><button data-l="1">Rough</button><button data-l="2">Brutal</button></div>
+<div class="row" id="contr"><button class="go" id="cont" hidden>Continue</button></div><div class="row" id="starts"><button data-l="0">Calm</button><button data-l="1">Rough</button><button data-l="2">Brutal</button></div>
+<div id="mp"><h2>Two players online</h2><p id="nmsg">Each player uses their own phone or computer, on the same Wi-Fi or anywhere on the internet.</p>
+<b id="code" hidden></b>
+<div class="row"><button id="hostb">Host a battle</button><button id="share" hidden>Copy invite link</button><button class="go" id="again" hidden>Play again</button><button id="leave" hidden>Leave battle</button></div>
+<form class="row" id="joinf"><input id="room" aria-label="Room code" placeholder="Room code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="joinb">Join</button></form></div>
 <ul id="how"><li>Tap a unit to select it. Double-tap to select all of that kind on screen.</li><li>Tap ground to move, fighting along the way. Double-tap ground to run without stopping.</li><li>Tap an enemy to attack it. Tap pearls to send a whale there.</li><li>Drag to look around and pinch to zoom. With a mouse, drag selects, the wheel zooms and WASD scrolls.</li><li>Crabs beat hermits, mantas beat crabs, and hermits wreck buildings.</li></ul></div></div>
 <script>{
 const $=i=>document.getElementById(i),N=44,T=40,{hypot,sin,cos,min,max,floor,random,PI,atan2,abs,sqrt}=Math,TAU=PI*2;
@@ -68,7 +75,7 @@ const D={
 const CARDS=['barge','skitter','manta','lobber','press','hatch','pump','spine'];
 const P=[{a:'#17b3a6',d:'#0a5f68',l:'#93f3df',g:'#fff3a8'},{a:'#84316f',d:'#3f1444',l:'#ff6a45',g:'#ff6a45'}];
 let G=null,rock,blk,vis,fields=new Map(),byId=new Map(),shots=[],fx=[],sel=new Set(),place=null,boxOn=false,box=null,run=false,snd=true,ping=null,clockA=0;
-let cam={x:8,y:36,z:.85},ground,hist=[];
+let cam={x:8,y:36,z:.85},ground,hist=[],net=null,vis2;
 
 /* ---------- map ---------- */
 function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -132,7 +139,7 @@ function nudge(e,dx,dy){if(!solid(e.x+dx,e.y))e.x+=dx;if(!solid(e.x,e.y+dy))e.y+
 function turn(e,a,k){let d=(a-e.a)%TAU;if(d>PI)d-=TAU;if(d<-PI)d+=TAU;e.a+=max(-k,min(k,d))}
 function freeNear(x,y){for(let r=0;r<9;r+=.5)for(let k=0;k<8;k++){const a=x+cos(k*PI/4)*r,b=y+sin(k*PI/4)*r;if(!solid(a,b))return[a,b]}return[x,y]}
 function canPlace(s,k,cx,cy){const d=D[k];let ok=false;
- for(let v=0;v<d.h;v++)for(let u=0;u<d.w;u++){const x=cx+u,y=cy+v;if(!inb(x,y)||blk[I(x,y)]||G.pearl[I(x,y)]>0||(!s&&!G.exp[I(x,y)]))return false}
+ for(let v=0;v<d.h;v++)for(let u=0;u<d.w;u++){const x=cx+u,y=cy+v;if(!inb(x,y)||blk[I(x,y)]||G.pearl[I(x,y)]>0||(!s&&!G.exp[I(x,y)])||(s&&G.mp&&!G.exp2[I(x,y)]))return false}
  for(const e of G.ents){if(e.b){if(e.s===s&&hypot(e.x-cx-d.w/2,e.y-cy-d.h/2)<7.5)ok=true}else if(rd(e.x,e.y,{k,cx,cy})<.4){if(e.s!==s)return false;}}
  return ok}
 function putB(s,k,cx,cy){const e=add(s,k,cx,cy);for(const u of G.ents)if(!u.b&&solid(u.x,u.y))[u.x,u.y]=freeNear(u.x,u.y);return e}
@@ -143,13 +150,13 @@ function hit(t,dm,from){if(t.hp<=0)return;const f=from&&from.k;
  t.hp-=dm;t.fl=.12;t.lh=G.t;
  if(from&&!t.b&&t.o.t==='idle'&&D[t.k].rg&&!t.tg)t.tg=from.id;
  if(t.s===0&&(t.b||t.k==='barge')&&G.t-(G.al||-99)>14){G.al=G.t;ping={x:t.x,y:t.y,t:4};say(t.b?'Your base is under attack':'A whale is under attack',1);beep(220,.25,'sawtooth',.05,160)}
- if(t.s===1&&from&&(t.b||t.k==='barge'))for(const e of G.ents)if(e.s===1&&!e.b&&D[e.k].rg&&e.o.t==='idle'&&hypot(e.x-t.x,e.y-t.y)<16)e.o={t:'amove',x:from.x,y:from.y,ox:0,oy:0};
+ if(t.s===1&&!G.mp&&from&&(t.b||t.k==='barge'))for(const e of G.ents)if(e.s===1&&!e.b&&D[e.k].rg&&e.o.t==='idle'&&hypot(e.x-t.x,e.y-t.y)<16)e.o={t:'amove',x:from.x,y:from.y,ox:0,oy:0};
  if(t.hp<=0)die(t)}
 function die(t){byId.delete(t.id);G.ents.splice(G.ents.indexOf(t),1);sel.delete(t.id);G.lost[t.s]++;boom(t.x,t.y,t.b?1.7:.8,P[t.s]);if(t.b)reblock();check()}
 function boom(x,y,s,p){if(!vis[I(floor(x),floor(y))])return;for(let i=0;i<12*s;i++){const a=random()*TAU,v=(1+random()*2.5)*s;fx.push({x,y,vx:cos(a)*v,vy:sin(a)*v,l:.7,m:.7,r:.1+random()*.13*s,c:i%3?p.a:p.l})}fx.push({x,y,vx:0,vy:0,l:.4,m:.4,ring:s*1.3});beep(90,.3*s,'triangle',.09,35)}
-function shoot(e,t){e.cd=D[e.k].cd;e.rc=.15;const lob=e.k==='lobber';shots.push({x:e.x+cos(e.a)*.5,y:e.y+sin(e.a)*.5,sx:e.x,sy:e.y,id:t.id,tx:t.x,ty:t.y,from:e.id,k:e.k,s:e.s,dm:D[e.k].dm,p:0,d:max(.12,hypot(t.x-e.x,t.y-e.y)/(lob?6:13)),lob});
+function shoot(e,t){e.cd=D[e.k].cd;e.rc=.15;const lob=e.k==='lobber';const q={x:e.x+cos(e.a)*.5,y:e.y+sin(e.a)*.5,sx:e.x,sy:e.y,id:t.id,tx:t.x,ty:t.y,from:e.id,k:e.k,s:e.s,dm:D[e.k].dm,p:0,d:max(.12,hypot(t.x-e.x,t.y-e.y)/(lob?6:13)),lob};shots.push(q);if(net)net.sh.push([e.id,q.sx,q.sy,q.tx,q.ty,t.id,q.d].map(v=>+v.toFixed(2)));
  if(vis[I(floor(e.x),floor(e.y))])beep(lob?150:e.k==='manta'?330:620,lob?.2:.07,lob?'triangle':'square',.022,lob?70:200)}
-const seenBy=(s,t)=>s===1||(t.b?t.seen:vis[I(floor(t.x),floor(t.y))]);
+const seenBy=(s,t)=>s===1?!G.mp||(t.b?t.seen2:vis2[I(floor(t.x),floor(t.y))]):(t.b?t.seen:vis[I(floor(t.x),floor(t.y))]);
 function scan(e,r){let m=1e9,o=null;for(const t of G.ents)if(t.s!==e.s){const d=dist(e,t);if(d<r&&seenBy(e.s,t)){const q=d+(t.b&&t.k!=='spine'?3:0);if(q<m){m=q;o=t}}}return o}
 function fight(e,t,dt){const d=D[e.k];if(dist(e,t)<=d.rg){turn(e,atan2(t.y-e.y,t.x-e.x),dt*9);if(e.cd<=0)shoot(e,t);return true}return steer(e,t.x,t.y,dt,t.b&&t)}
 function unit(e,dt){const d=D[e.k],o=e.o;e.mv=0;
@@ -163,18 +170,30 @@ function go(e,o,dt){let x=o.x+o.ox,y=o.y+o.oy;if(solid(x,y)||hypot(o.x-e.x,o.y-e
  if(!r||hypot(e.x-o.x-o.ox,e.y-o.y-o.oy)<.2||hypot(e.x-x,e.y-y)<.12||e.st>1.2){e.o={t:'idle'};e.st=0}}
 function whale(e,dt){const o=e.o;if(o.t==='move'||o.t==='amove')return go(e,o,dt);if(o.t!=='harv')return;
  if(e.load>=160||(e.load>0&&o.back)){let b=null,m=1e9;for(const t of G.ents)if(t.s===e.s&&t.k==='press'&&t.g>=1){const d=dist(e,t);if(d<m){m=d;b=t}}if(!b)return;
-  if(m<.75){e.load-=130*dt;G.money[e.s]+=130*dt*(e.s?1:1);if(!e.s)G.got+=130*dt;if(e.load<=0){e.load=0;o.back=0}else o.back=1;turn(e,atan2(b.y-e.y,b.x-e.x),dt*5)}else steer(e,b.x,b.y,dt,b);return}
+  if(m<.75){e.load-=130*dt;G.money[e.s]+=130*dt*(e.s?1:1);if(!e.s)G.got+=130*dt;else G.got2=(G.got2||0)+130*dt;if(e.load<=0){e.load=0;o.back=0}else o.back=1;turn(e,atan2(b.y-e.y,b.x-e.x),dt*5)}else steer(e,b.x,b.y,dt,b);return}
  let c=o.c;if(c==null||G.pearl[c]<15){c=null;let m=1e9;const taken=new Set(G.ents.filter(u=>u.k==='barge'&&u!==e).map(u=>u.o.c));let hx=o.hx??e.x,hy=o.hy??e.y;
-   for(let i=0;i<N*N;i++)if(G.pearl[i]>=60&&!taken.has(i)&&(e.s||G.exp[i])){const x=i%N+.5,y=floor(i/N)+.5,q=hypot(x-hx,y-hy);if(q<m){m=q;c=i}}
+   for(let i=0;i<N*N;i++)if(G.pearl[i]>=60&&!taken.has(i)&&(e.s?!G.mp||G.exp2[i]:G.exp[i])){const x=i%N+.5,y=floor(i/N)+.5,q=hypot(x-hx,y-hy);if(q<m){m=q;c=i}}
    if(c==null){if(e.load>0)o.back=1;return}o.c=c;o.hx=c%N+.5;o.hy=floor(c/N)+.5}
  const x=c%N+.5,y=floor(c/N)+.5;if(hypot(x-e.x,y-e.y)<.45){const q=min(21*dt,G.pearl[c]);G.pearl[c]-=q;e.load+=q;e.eat=1}else{e.eat=0;if(!steer(e,x,y,dt)){G.pearl[c]=0;o.c=null}}}
 const count=(s,k)=>G.ents.reduce((n,e)=>n+(e.s===s&&e.k===k&&(!e.b||e.g>=1)),0);
-function train(s,k){const d=D[k];if(!count(s,d.from))return'Build a '+D[d.from].n.toLowerCase()+' first';if(G.q[s][d.from].length>=8)return'That queue is full';if(G.money[s]<d.c)return'Not enough pearls';G.money[s]-=d.c;G.q[s][d.from].push({k,p:0})}
+function canTrain(s,k){const d=D[k];if(!count(s,d.from))return'Build a '+D[d.from].n.toLowerCase()+' first';if(G.q[s][d.from].length>=8)return'That queue is full';if(G.money[s]<d.c)return'Not enough pearls'}
+function train(s,k){const r=canTrain(s,k),d=D[k];if(r)return r;G.money[s]-=d.c;G.q[s][d.from].push({k,p:0})}
+/* Every player order goes through here, so a remote player's orders follow the same rules. */
+function act(s,c){const mine=()=>(Array.isArray(c.ids)?c.ids:[]).slice(0,400).map(get).filter(e=>e&&e.s===s&&!e.b),ok=Number.isFinite(c.x)&&Number.isFinite(c.y)&&inb(floor(c.x),floor(c.y));
+ if(c.t==='go'&&ok){const i=I(floor(c.x),floor(c.y)),[x,y]=freeNear(c.x,c.y);let n=0;for(const e of mine()){e.tg=0;if(e.k==='barge'&&G.pearl[i]>0&&(s?G.exp2||G.exp:G.exp)[i])e.o={t:'harv',c:null,hx:x,hy:y};else e.o={t:c.f||e.k==='barge'?'move':'amove',x,y,...slot(n++)}}}
+ else if(c.t==='atk'){const f=get(c.id);if(f&&f.s!==s)for(const e of mine())if(D[e.k].rg){e.o={t:'atk',id:f.id};e.tg=0}}
+ else if(c.t==='back'){for(const e of mine())if(e.k==='barge')e.o={t:'harv',back:1}}
+ else if(c.t==='stop'){for(const e of mine()){e.o={t:e.k==='barge'?'harv':'idle'};e.tg=0}}
+ else if(c.t==='rally'&&ok&&!solid(c.x,c.y))G[s?'rally2':'rally']=[c.x,c.y];
+ else if(c.t==='put'&&ok&&CARDS.includes(c.k)&&D[c.k].b&&Number.isInteger(c.x)&&Number.isInteger(c.y)&&G.money[s]>=D[c.k].c&&canPlace(s,c.k,c.x,c.y)){G.money[s]-=D[c.k].c;putB(s,c.k,c.x,c.y)}
+ else if(c.t==='train'&&CARDS.includes(c.k)&&!D[c.k].b)train(s,c.k);
+ else if(c.t==='undo'){const q=G.q[s].hatch.length?G.q[s].hatch:G.q[s].heart,j=q.pop();if(j)G.money[s]+=D[j.k].c}}
+const cmd=c=>{if(net&&!net.host)tell({t:'cmd',c});else act(0,c)};
 function make(dt){for(const s of[0,1])for(const f of['heart','hatch']){const q=G.q[s][f];if(!q.length)continue;const n=count(s,f);if(!n)continue;q[0].p+=dt/D[q[0].k].bt*(1+.5*(min(n,3)-1))*(1+.35*min(3,count(s,'pump')));
  if(q[0].p>=1){const k=q.shift().k,hs=G.ents.filter(e=>e.s===s&&e.k===f&&e.g>=1),h=hs[floor(random()*hs.length)];const[x,y]=freeNear(h.x+(random()-.5),h.y+2.1);const e=add(s,k,x,y);
-  if(!s){beep(520,.1,'sine',.06,780);const r=G.rally;if(k!=='barge')e.o={t:'amove',x:r?r[0]:x,y:r?r[1]:y+1.4,ox:(random()-.5)*2.6,oy:(random()-.5)*2.6}}}}}
+  if(!s||G.mp){if(!s)beep(520,.1,'sine',.06,780);const r=s?G.rally2:G.rally;if(k!=='barge')e.o={t:'amove',x:r?r[0]:x,y:r?r[1]:y+1.4,ox:(random()-.5)*2.6,oy:(random()-.5)*2.6}}}}}
 const LV=[{inc:0,first:270,w:3,b:1,cap:.022},{inc:4,first:180,w:4,b:2,cap:.045},{inc:11,first:120,w:6,b:3,cap:.09}];
-function ai(){const L=LV[G.lv],A=G.ai,m=G.money,c=k=>G.ents.filter(e=>e.s===1&&e.k===k).length,t=G.t;m[1]+=L.inc+2;m[0]+=2;
+function ai(){const L=LV[G.lv],A=G.ai,m=G.money,c=k=>G.ents.filter(e=>e.s===1&&e.k===k).length,t=G.t;m[1]+=(G.mp?0:L.inc)+2;m[0]+=2;if(G.mp)return;
  const mine=G.ents.filter(e=>e.s===1),home=mine.find(e=>e.k==='heart')||mine.find(e=>e.b);if(!home)return;
  const want=!c('press')?'press':!c('hatch')?'hatch':c('spine')<min(6,1+floor(t/140))?'spine':c('pump')<min(3,floor(t/220))?'pump':t>330&&c('hatch')<2?'hatch':t>280&&c('press')<2&&G.lv?'press':null;
  if(want&&m[1]>=D[want].c){for(let i=0;i<40;i++){const a=want==='spine'?PI*.75+(random()-.5)*2.4:random()*TAU,r=want==='spine'?4+random()*3:3+random()*5,x=floor(home.x+cos(a)*r),y=floor(home.y-sin(a)*-r);if(canPlace(1,want,x,y)&&canPlace(1,want,x,y)){m[1]-=D[want].c;putB(1,want,x,y);break}}}
@@ -185,8 +204,9 @@ function ai(){const L=LV[G.lv],A=G.ai,m=G.money,c=k=>G.ents.filter(e=>e.s===1&&e
  if(t>L.first&&rest.length>=A.w){const g=pick();rest.forEach((e,i)=>{e.raid=1;e.o={t:'amove',x:g.x,y:g.y,...slot(i)}});A.w=min([9,15,22][G.lv],A.w+1+G.lv);A.n++}
  for(const e of F)if(e.raid&&e.o.t==='idle'&&!e.tg){const g=pick();const[x,y]=freeNear(g.x,g.y+2);e.o={t:'amove',x,y,ox:0,oy:0}}}
 const slot=i=>({ox:cos(i*2.4)*.78*sqrt(i),oy:sin(i*2.4)*.78*sqrt(i)});
-function look(){vis.fill(0);for(const e of G.ents)if(!e.s){const r=D[e.k].sight*(e.b&&e.g<1?.5:1),R=Math.ceil(r),cx=floor(e.x),cy=floor(e.y);for(let v=-R;v<=R;v++)for(let u=-R;u<=R;u++)if(u*u+v*v<=r*r&&inb(cx+u,cy+v)){const i=I(cx+u,cy+v);vis[i]=1;G.exp[i]=1}}
- for(const e of G.ents)if(e.s&&e.b&&!e.seen){const d=D[e.k];for(let v=0;v<d.h;v++)for(let u=0;u<d.w;u++)if(vis[I(e.cx+u,e.cy+v)])e.seen=1}}
+function see(s,V,X,f){V.fill(0);for(const e of G.ents)if(e.s===s){const r=D[e.k].sight*(e.b&&e.g<1?.5:1),R=Math.ceil(r),cx=floor(e.x),cy=floor(e.y);for(let v=-R;v<=R;v++)for(let u=-R;u<=R;u++)if(u*u+v*v<=r*r&&inb(cx+u,cy+v)){const i=I(cx+u,cy+v);V[i]=1;X[i]=1}}
+ for(const e of G.ents)if(e.s!==s&&e.b&&!e[f]){const d=D[e.k];for(let v=0;v<d.h;v++)for(let u=0;u<d.w;u++)if(V[I(e.cx+u,e.cy+v)])e[f]=1}}
+function look(){see(0,vis,G.exp,'seen');if(G.mp&&net?.host)see(1,vis2,G.exp2,'seen2')}
 let acc1=0,accV=0;
 function tick(dt){G.t+=dt;make(dt);
  for(const e of [...G.ents]){if(e.hp<=0)continue;if(e.cd>0)e.cd-=dt;if(e.fl>0)e.fl-=dt;if(e.rc>0)e.rc-=dt;
@@ -200,7 +220,7 @@ function tick(dt){G.t+=dt;make(dt);
  acc1+=dt;if(acc1>=1){acc1-=1;ai();for(let i=0;i<N*N;i++)if(G.pmax[i]&&G.pearl[i]<G.pmax[i])G.pearl[i]+=.8;hist.push(G.got);if(hist.length>31)hist.shift();hint()}
  accV+=dt;if(accV>.2){accV=0;look()}}
 function hint(){const t=floor(G.t);if(t===2&&!count(0,'hatch'))say('Your whale is gathering. Build a hatchery next.');if(t===45&&!count(0,'spine'))say('A spitter near your press will hold off early raids.')}
-function check(){if(!run)return;const a=G.ents.some(e=>!e.s&&e.b),b=G.ents.some(e=>e.s&&e.b);if(a&&b)return;run=false;G.done=1;try{localStorage.removeItem('drytide')}catch{}setTimeout(()=>menu(a?'The reef is yours':'The reef has fallen',`${a?'Every Urchin building is rubble':'The Urchin Court broke your last building'} after ${mmss(G.t)}. You gathered ${floor(G.got)} pearls, lost ${G.lost[0]} and destroyed ${G.lost[1]}. Play again?`),900)}
+function check(){if(!run||(net&&!net.host))return;const a=G.ents.some(e=>!e.s&&e.b),b=G.ents.some(e=>e.s&&e.b);if(a&&b)return;run=false;G.done=1;if(G.mp){tell({t:'end',won:!a,at:G.t,got:G.got2||0,lost:[G.lost[1],G.lost[0]]});return over(a)}try{localStorage.removeItem('drytide')}catch{}setTimeout(()=>menu(a?'The reef is yours':'The reef has fallen',`${a?'Every Urchin building is rubble':'The Urchin Court broke your last building'} after ${mmss(G.t)}. You gathered ${floor(G.got)} pearls, lost ${G.lost[0]} and destroyed ${G.lost[1]}. Play again?`),900)}
 const mmss=t=>floor(t/60)+' min '+floor(t%60)+' s';
 
 /* ---------- art: every shape is drawn in tile units, facing right ---------- */
@@ -263,18 +283,18 @@ addEventListener('pointerup',()=>{try{ac??=new(window.AudioContext||webkitAudioC
 /* ---------- orders and input ---------- */
 let toastT=0;function say(m,bad){$('toast').innerHTML='';const s=document.createElement('span');s.textContent=m;if(bad)s.className='bad';$('toast').append(s);toastT=4.5}
 const chosen=()=>[...sel].map(get).filter(e=>e&&!e.s&&!e.b);
-function order(x,y,force){const u=chosen();const c=I(floor(x),floor(y));if(!inb(floor(x),floor(y)))return;[x,y]=freeNear(x,y);let i=0;for(const e of u){e.tg=0;if(e.k==='barge'&&G.pearl[c]>0&&G.exp[c])e.o={t:'harv',c:null,hx:x,hy:y};else e.o={t:force||e.k==='barge'?'move':'amove',x,y,...slot(i++)}}fx.push({x,y,vx:0,vy:0,l:.4,m:.4,ring:.6,c:force?'#ff5a3c':'#ffe169'});beep(400,.05,'sine',.05,500)}
+function order(x,y,force){if(!inb(floor(x),floor(y)))return;cmd({t:'go',ids:chosen().map(e=>e.id),x,y,f:force?1:0});fx.push({x,y,vx:0,vy:0,l:.4,m:.4,ring:.6,c:force?'#ff5a3c':'#ffe169'});beep(400,.05,'sine',.05,500)}
 let lastTap={t:0};
 function tap(px,py,add2,touch){const[x,y]=toW(px,py),now=performance.now(),dbl=now-lastTap.t<330&&hypot(px-lastTap.x,py-lastTap.y)<30;lastTap={t:dbl?0:now,x:px,y:py};
  if(place){place.x=floor(x-D[place.k].w/2+.5);place.y=floor(y-D[place.k].h/2+.5);return}
  const pad=touch?16/sc():.15;let me=null,foe=null,m=1e9,fm=1e9;
  for(const e of G.ents){const d=e.b?rd(x,y,e):max(0,hypot(x-e.x,y-e.y)-D[e.k].r);if(e.s){if((e.b?e.seen&&d<=.05:vis[I(floor(e.x),floor(e.y))]&&d<=pad)&&d+(e.b?.3:0)<fm){fm=d+(e.b?.3:0);foe=e}}else if((e.b?d===0:d<=pad*.6)&&d+(e.b?.3:0)<m){m=d+(e.b?.3:0);me=e}}
  const u=chosen();
- if(foe&&u.some(e=>D[e.k].rg)){for(const e of u)if(D[e.k].rg){e.o={t:'atk',id:foe.id};e.tg=0}fx.push({x:foe.x,y:foe.y,vx:0,vy:0,l:.4,m:.4,ring:1,c:'#ff5a3c'});beep(300,.08,'square',.03,200);return}
- if(me){if(me.k==='press'&&u.some(e=>e.k==='barge'&&e.load>0)){for(const e of u)if(e.k==='barge')e.o={t:'harv',back:1};return}
+ if(foe&&u.some(e=>D[e.k].rg)){cmd({t:'atk',ids:u.map(e=>e.id),id:foe.id});fx.push({x:foe.x,y:foe.y,vx:0,vy:0,l:.4,m:.4,ring:1,c:'#ff5a3c'});beep(300,.08,'square',.03,200);return}
+ if(me){if(me.k==='press'&&u.some(e=>e.k==='barge'&&e.load>0)){cmd({t:'back',ids:u.map(e=>e.id)});return}
   if(!add2)sel.clear();if(dbl&&!me.b){const[a,b]=toW(0,0),[c,d]=toW(W,H);for(const e of G.ents)if(!e.s&&e.k===me.k&&e.x>a&&e.x<c&&e.y>b&&e.y<d)sel.add(e.id)}else sel.has(me.id)?sel.delete(me.id):sel.add(me.id);beep(700,.04,'sine',.04,900);return}
  if(u.length)return order(x,y,dbl);
- if([...sel].some(i=>get(i)?.k==='hatch')&&!solid(x,y)){G.rally=[x,y];beep(400,.05,'sine',.05,500);return}
+ if([...sel].some(i=>get(i)?.k==='hatch')&&!solid(x,y)){G.rally=[x,y];cmd({t:'rally',x,y});beep(400,.05,'sine',.05,500);return}
  sel.clear()}
 const pts=new Map();let drag=null,pin=null;
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -294,15 +314,15 @@ const keys={};addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]
 function setBox(v){boxOn=v;$('box').classList.toggle('on',v)}
 function setPlace(k){place=k?{k,x:floor(cam.x-D[k].w/2),y:floor(cam.y-D[k].h/2)}:null;$('ok').hidden=$('no').hidden=!k;$('army').hidden=$('box').hidden=!!k;
  if(k){let m=1e9,b=null;for(let v=-9;v<10;v++)for(let u=-9;u<10;u++){const q=hypot(u,v);if(q<m&&canPlace(0,k,place.x+u,place.y+v)){m=q;b=[place.x+u,place.y+v]}}if(b)[place.x,place.y]=b;say('Tap where it should go, then place it')}}
-$('ok').onclick=()=>{if(!place)return;const{k,x,y}=place;if(!canPlace(0,k,x,y))return say('It needs clear ground near your base');if(G.money[0]<D[k].c)return say('Not enough pearls');G.money[0]-=D[k].c;putB(0,k,x,y);beep(200,.2,'triangle',.08,320);setPlace(null)};
+$('ok').onclick=()=>{if(!place)return;const{k,x,y}=place;if(!canPlace(0,k,x,y))return say('It needs clear ground near your base');if(G.money[0]<D[k].c)return say('Not enough pearls');cmd({t:'put',k,x,y});beep(200,.2,'triangle',.08,320);setPlace(null)};
 $('no').onclick=()=>setPlace(null);$('army').onclick=()=>{sel.clear();for(const e of G.ents)if(!e.s&&D[e.k].rg&&!e.b)sel.add(e.id);if(!sel.size)say('No fighters yet')};
-$('box').onclick=()=>setBox(!boxOn);$('clear').onclick=()=>sel.clear();$('stop').onclick=()=>{for(const e of chosen()){e.o={t:e.k==='barge'?'harv':'idle'};e.tg=0}};
-$('undo').onclick=()=>{const q=G.q[0].hatch.length?G.q[0].hatch:G.q[0].heart,j=q.pop();if(j){G.money[0]+=D[j.k].c;say(D[j.k].n+' cancelled, pearls returned')}};
+$('box').onclick=()=>setBox(!boxOn);$('clear').onclick=()=>sel.clear();$('stop').onclick=()=>cmd({t:'stop',ids:chosen().map(e=>e.id)});
+$('undo').onclick=()=>{const q=G.q[0].hatch.length?G.q[0].hatch:G.q[0].heart,j=q[q.length-1];if(j){cmd({t:'undo'});say(D[j.k].n+' cancelled, pearls returned')}};
 $('snd').onclick=()=>{snd=!snd;$('snd').textContent=snd?'Sound on':'Sound off';$('snd').setAttribute('aria-pressed',snd)};
-$('pause').onclick=()=>{if(!run)return;run=false;save();menu('Paused','Your battle is saved on this device.',1)};
+$('pause').onclick=()=>{if(!run)return;run=false;if(net){tell({t:'pause'});return menu('Paused','The battle is paused for both players.',1)}save();menu('Paused','Your battle is saved on this device.',1)};
 $('tray').innerHTML=CARDS.map(k=>`<button class="card" id="c-${k}"><canvas width="156" height="114"></canvas><span>${D[k].n}</span><i>${D[k].c}</i><span class="n" hidden></span><span class="bar"></span></button>`).join('');
 for(const k of CARDS){const c=$('c-'+k),q=c.querySelector('canvas').getContext('2d'),d=D[k],s=d.b?96/max(d.w,d.h)*.92:86;q.translate(78,58);q.scale(s,s);draw(q,{k,s:0,x:0,y:0,a:d.b?-.5:-.35,id:1,b:d.b,g:1,load:100},.5);
- c.onclick=()=>{if(!run)return;if(d.b){if(place?.k===k)return setPlace(null);if(G.money[0]<d.c)return say(`${d.n} costs ${d.c} pearls: ${d.d}`);sel.clear();setPlace(k)}else{const r=train(0,k);say(r||`${d.n}: ${d.d}`);if(!r)beep(500,.05,'sine',.05,620)}};
+ c.onclick=()=>{if(!run)return;if(d.b){if(place?.k===k)return setPlace(null);if(G.money[0]<d.c)return say(`${d.n} costs ${d.c} pearls: ${d.d}`);sel.clear();setPlace(k)}else{const r=canTrain(0,k);if(!r)cmd({t:'train',k});say(r||`${d.n}: ${d.d}`);if(!r)beep(500,.05,'sine',.05,620)}};
  c.oncontextmenu=e=>e.preventDefault()}
 function hud(){$('money').textContent=floor(G.money[0]);const r=hist.length>5?(hist[hist.length-1]-hist[0])/(hist.length-1)*60:0;$('rate').textContent=r>0?`+${Math.round(r/10)*10} a minute`:'';
  for(const k of CARDS){const d=D[k],c=$('c-'+k),q=d.b?[]:G.q[0][d.from],n=q.filter(j=>j.k===k).length;c.classList.toggle('off',G.money[0]<d.c||(!d.b&&!count(0,d.from)));const b=c.querySelector('.n');b.hidden=!n;if(n)b.textContent=n;c.querySelector('.bar').style.width=(q[0]?.k===k?q[0].p*100:0)+'%'}
@@ -311,27 +331,97 @@ function hud(){$('money').textContent=floor(G.money[0]);const r=hist.length>5?(h
  if($('info').textContent!==s){$('info').innerHTML='';if(s){const e=document.createElement('span');e.textContent=s;$('info').append(e)}}}
 
 /* ---------- start, save, loop ---------- */
-function setup(){byId.clear();for(const e of G.ents)byId.set(e.id,e);const m=makeMap(G.seed);rock=m.rk;G.pmax=m.pl;G.pearl??=m.pl.slice();vis=new Uint8Array(N*N);ground=bake(G.seed);sel.clear();shots=[];fx=[];hist=[];place=null}
-function fresh(lv){let seed;for(let k=0;k<40;k++){seed=floor(random()*1e9);rock=makeMap(seed).rk;blk=Uint8Array.from(rock);fields.clear();const f=field(7,36);if(f[I(36,7)]<1e9&&f[I(21,25)]<1e9)break}
- G={v:1,seed,lv,t:0,nid:1,ents:[],money:[900,900],got:0,lost:[0,0],q:[{heart:[],hatch:[]},{heart:[],hatch:[]}],exp:new Array(N*N).fill(0),rally:null,ai:{w:LV[lv].w,n:0}};setup();
+function setup(){byId.clear();for(const e of G.ents)byId.set(e.id,e);const m=G.map||makeMap(G.seed);rock=m.rk;G.pmax=m.pl;G.pearl??=m.pl.slice();vis=new Uint8Array(N*N);vis2=new Uint8Array(N*N);ground=bake(G.seed);sel.clear();shots=[];fx=[];hist=[];place=null}
+function fresh(lv,mp){let seed;for(let k=0;k<40;k++){seed=floor(random()*1e9);rock=makeMap(seed).rk;blk=Uint8Array.from(rock);fields.clear();const f=field(7,36);if(f[I(36,7)]<1e9&&f[I(21,25)]<1e9)break}
+ G={v:1,seed,lv,t:0,nid:1,ents:[],money:[900,900],got:0,lost:[0,0],q:[{heart:[],hatch:[]},{heart:[],hatch:[]}],exp:new Array(N*N).fill(0),rally:null,ai:{w:LV[lv].w,n:0}};if(mp){G.mp=1;G.exp2=new Array(N*N).fill(0);G.rally2=null}setup();
  add(0,'heart',5,35,1);add(0,'press',10,36,1);add(0,'barge',12,39.5);add(0,'skitter',9.5,33.5);add(0,'skitter',10.8,34);
  add(1,'heart',36,6,1);add(1,'press',31,6,1);add(1,'barge',32,4.5);add(1,'skitter',34.5,10);add(1,'skitter',33,10);for(const e of G.ents)e.seen=0;look();cam={x:9.5,y:36,z:W<600?.85:1.1}}
-const pack=()=>G&&!G.done?JSON.stringify(G):null;
+const pack=()=>G&&!G.done&&!G.mp?JSON.stringify(G):null;
 function save(){try{const s=pack();if(s)localStorage.setItem('drytide',s)}catch{}}
 function restore(s){try{const o=typeof s==='string'?JSON.parse(s):s;if(o?.v!==1)return false;G=o;setup();reblock();look();const h=G.ents.find(e=>!e.s&&e.b);cam={x:h.x+2,y:h.y,z:W<600?.85:1.1};return true}catch{return false}}
-function menu(a,b,can){$('ttl').textContent=a;$('msg').textContent=b;$('cont').hidden=!can;$('over').hidden=false;hero()}
+function menu(a,b,can){$('ttl').textContent=a;$('msg').textContent=b;$('cont').hidden=!can;$('over').hidden=false;$('over').scrollTop=0;panel();hero()}
 function play(){$('over').hidden=true;$('no').click();setBox(false);run=true;last=0}
-$('cont').onclick=()=>{if(G&&!G.done||restore((()=>{try{return localStorage.getItem('drytide')}catch{}})()))play()};
-for(const b of document.querySelectorAll('[data-l]'))b.onclick=()=>{fresh(+b.dataset.l);play()};
+$('cont').onclick=()=>{if(net){if(net.up){tell({t:'play'});play()}return}if(G&&!G.done||restore((()=>{try{return localStorage.getItem('drytide')}catch{}})()))play()};
+for(const b of document.querySelectorAll('[data-l]'))b.onclick=()=>{drop();fresh(+b.dataset.l);play()};
 let last=0,acc=0,sv=0,hu=0;
-function frame(n){requestAnimationFrame(frame);if(!run||!G)return;const dt=min(.1,last?(n-last)/1000:0);last=n;acc+=dt;while(acc>=1/30&&run){tick(1/30);acc-=1/30}
+function frame(n){requestAnimationFrame(frame);if(!run||!G)return;const dt=min(.1,last?(n-last)/1000:0);last=n;acc+=dt;if(net&&!net.host){acc=0;gtick(dt)}else while(acc>=1/30&&run){tick(1/30);acc-=1/30}
+ if(net?.host&&run&&(net.ct+=dt)>.1){net.ct=0;snap()}
  for(const f of fx){f.l-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=.95;f.vy*=.95}fx=fx.filter(f=>f.l>0);if(ping&&(ping.t-=dt)<0)ping=null;if(toastT>0&&(toastT-=dt)<=0)$('toast').innerHTML='';
  const k=dt*14/cam.z;if(keys.a||keys.arrowleft)cam.x-=k;if(keys.d||keys.arrowright)cam.x+=k;if(keys.w||keys.arrowup)cam.y-=k;if(keys.s||keys.arrowdown)cam.y+=k;
  clockA=still?1:n/1000;render(clockA);hu+=dt;if(hu>.12){hu=0;hud();renderMini(n/1000)}sv+=dt;if(sv>10){sv=0;save()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)$('pause').click()});
+/* ---------- two players ----------
+   The host's device runs the whole battle and sends ten updates a second.
+   The guest sends orders and draws what it is told, with the sides swapped so each player sees their own reef as teal. */
+const KS=Object.keys(D),AB='ABCDEFGHJKMNPQRSTUVWXYZ',PRE='drytide-fk-',me=(()=>{let t;try{t=sessionStorage.getItem('dtid')}catch{}t||=random().toString(36).slice(2);try{sessionStorage.setItem('dtid',t)}catch{}return t})();
+const tell=m=>{try{if(net?.conn?.open)net.conn.send(JSON.stringify(m))}catch{}};
+const note=t=>$('nmsg').textContent=t;
+let lib;const load=()=>lib??=new Promise((y,n)=>{const e=document.createElement('script');e.src='peerjs.min.js';e.onload=y;e.onerror=()=>{lib=null;e.remove();n()};document.head.append(e)});
+function panel(){const n=net,on=!!n,live=on&&G?.mp;$('starts').hidden=on;$('hostb').hidden=$('joinf').hidden=on;$('leave').hidden=!on;$('leave').textContent=live&&!G.done?'Leave battle':'Cancel';if(live&&G.done)$('leave').textContent='Leave room';
+ $('code').hidden=$('share').hidden=!(n?.host&&n.code&&!n.up);$('code').textContent=n?.code||'';$('again').hidden=!(n?.host&&n.up&&G?.done)}
+function drop(msg){if(net){const n=net;tell({t:'bye'});net=null;clearInterval(n.iv);clearTimeout(n.rt);setTimeout(()=>{try{n.peer?.destroy()}catch{}},300)}if(G?.mp){G=null;run=false}if(location.hash)history.replaceState(null,'',location.pathname+location.search);if(msg)note(msg);let sv=null;try{sv=localStorage.getItem('drytide')}catch{}$('cont').hidden=!sv&&!pack();panel()}
+function begin(host){drop();run=false;net={host,sh:[],ct:0,up:false,last:0,pl:null};net.iv=setInterval(beat,1500);$('cont').hidden=true;note('Connecting…');panel();return net}
+function mk(id){return new Peer(id,window.DRY_PEER||{})}
+async function hostRoom(){const n=begin(true);try{await load()}catch{return n===net&&drop('Online play could not load here. Open the game from its GitHub web address and check your connection.')}if(n!==net)return;
+ let code='';const b=crypto.getRandomValues(new Uint8Array(5));for(const x of b)code+=AB[x%AB.length];
+ const p=n.peer=mk(PRE+code);
+ p.on('open',()=>{if(n!==net)return;n.code=code;if(!n.up&&!G?.mp)note('Give this code to the other player, or send them the invite link. The battle starts when they join. Keep this page open.');panel()});
+ p.on('connection',c=>{c.on('open',()=>{if(n!==net)return c.close();const tok=String(c.metadata?.tok||'');if(n.tok&&n.tok!==tok){c.send(JSON.stringify({t:'full'}));setTimeout(()=>c.close(),500);return}
+   n.tok=tok;const old=n.conn;n.conn=c;if(old&&old!==c)try{old.close()}catch{}n.up=true;n.last=Date.now();
+   if(G?.mp&&!G.done){init();if(!run)play()}else start()});
+  c.on('data',d=>{if(n===net&&n.conn===c)hear(d)});c.on('close',()=>{if(n===net&&n.conn===c)lost()})});
+ p.on('disconnected',()=>{if(n===net&&!p.destroyed)n.rt=setTimeout(()=>{try{p.reconnect()}catch{}},2000)});
+ p.on('error',e=>{if(n!==net)return;if(e.type==='unavailable-id'&&!n.code)return hostRoom();if(!n.code)drop('Could not reach the matchmaking service. Check your internet connection and try again.')})}
+async function joinRoom(code){code=code.trim().toUpperCase();if(!/^[A-Z]{5}$/.test(code))return note('A room code is five letters. Ask the host for theirs.');
+ const n=begin(false);n.code=code;n.until=Date.now()+15000;try{await load()}catch{return n===net&&drop('Online play could not load here. Open the game from its GitHub web address and check your connection.')}if(n===net)dial(n)}
+function dial(n){if(n!==net)return;clearTimeout(n.rt);try{n.peer?.destroy()}catch{}
+ const retry=why=>{if(n!==net||p!==n.peer||n.up)return;clearTimeout(n.rt);if(why==='peer-unavailable'&&!G?.mp)return drop('No battle found with the code '+n.code+'. Check it with the host.');if(Date.now()>n.until)return drop(G?.mp?'The host did not come back, so the battle has ended.':'Could not connect to the other player. Try both joining the same Wi-Fi, or switch off any VPN.');n.rt=setTimeout(()=>dial(n),2500)};
+ const p=n.peer=mk(undefined);p.on('error',e=>retry(e.type));n.rt=setTimeout(retry,12000);
+ p.on('open',()=>{if(n!==net||p!==n.peer)return;const c=p.connect(PRE+n.code,{reliable:true,metadata:{tok:me}});c.on('open',()=>{if(n!==net||p!==n.peer)return;clearTimeout(n.rt);n.conn=c;n.up=true;n.last=Date.now()});c.on('data',d=>{if(n===net&&n.conn===c)hear(d)});c.on('close',()=>{if(n===net&&n.conn===c)lost()})})}
+function beat(){const n=net;if(!n?.up)return;tell({t:'hi'});if(Date.now()-n.last>9000)lost()}
+function lost(){const n=net;if(!n||!n.up)return;n.up=false;const c=n.conn;n.conn=null;try{c?.close()}catch{}
+ if(!G?.mp||G.done){if(n.host){n.tok=null;note('The other player left. Share the code to play again.');return panel()}return drop('The host closed the room.')}
+ run=false;menu('Connection lost',n.host?'Waiting for the other player to come back. The battle is paused and will carry on by itself.':'Trying to reach the host again. The battle is paused and will carry on by itself.');note(n.host?'They can also rejoin from the same browser tab with this code.':'This can take up to a minute.');
+ if(!n.host){n.until=Date.now()+60000;n.rt=setTimeout(()=>dial(n),1500)}}
+function start(){fresh(1,1);net.pl=null;init();play();say('Battle joined. You start at the lower left.')}
+function init(){net.pl=G.pearl.map(v=>Math.round(v/10));tell({t:'init',seed:G.seed,rk:Array.from(rock).join(''),pm:G.pmax.map(v=>v?1:0).join(''),pl:net.pl,at:G.t,rally:G.rally2,exp:G.exp2.join('')});snap()}
+function snap(){const ch=[];if(net.pl)for(let i=0;i<N*N;i++){const v=Math.round(G.pearl[i]/10);if(v!==net.pl[i]){net.pl[i]=v;ch.push(i,v)}}
+ const q=f=>G.q[1][f].map(j=>[KS.indexOf(j.k),+j.p.toFixed(2)]);
+ tell({t:'s',at:+G.t.toFixed(2),m:floor(G.money[1]),got:floor(G.got2||0),q:[q('heart'),q('hatch')],p:ch,sh:net.sh,lost:[G.lost[1],G.lost[0]],
+  e:G.ents.map(e=>[e.id,1-e.s,KS.indexOf(e.k),Math.round(e.x*100),Math.round(e.y*100),Math.round(e.a*50),Math.ceil(e.hp),(e.mv?1:0)|(e.eat?2:0),e.b?Math.round(e.g*100):Math.round(e.load||0)])});net.sh=[]}
+function over(won){const L=G.lost;menu(won?'The reef is yours':'The reef has fallen',`${won?'You broke every enemy building':'The other player broke your last building'} after ${mmss(G.t)}. You gathered ${floor(G.got)} pearls, lost ${L[0]} and destroyed ${L[1]}.`);note(net?.host?'You are still connected. Start another battle when you are both ready.':'You are still connected. The host can start another battle.')}
+function hear(raw){let m;try{m=JSON.parse(raw)}catch{return}const n=net;if(!m||typeof m!=='object')return;n.last=Date.now();
+ if(m.t==='bye'){const was=G?.mp&&!G.done;if(n.host&&!was)return lost();const w='The other player left'+(was?' the battle.':'.');drop();menu('Battle over',w);let sv;try{sv=localStorage.getItem('drytide')}catch{}$('cont').hidden=!sv;return note('Host or join another battle whenever you like.')}
+ if(m.t==='pause'&&G?.mp&&!G.done){run=false;return menu('Paused','The other player paused the battle.',1)}
+ if(m.t==='play'&&G?.mp&&!G.done){if(!run&&!document.hidden)play();return}
+ if(n.host){if(m.t==='cmd'&&run&&G?.mp&&m.c)act(1,m.c);return}
+ if(m.t==='full')return drop('That battle already has two players.');
+ if(m.t==='init'){const keep=G?.mp&&G.seed===m.seed;const rk=Uint8Array.from(m.rk,Number),pl=Array.from(m.pm,c=>+c*500);if(rk.length!==N*N||pl.length!==N*N||m.pl?.length!==N*N)return;
+  G={v:1,mp:1,seed:+m.seed||1,map:{rk,pl},lv:1,t:+m.at||0,nid:1,ents:[],money:[0,0],got:0,lost:[0,0],q:[{heart:[],hatch:[]},{heart:[],hatch:[]}],exp:Array.from(m.exp,Number),pearl:m.pl.map(v=>v*10),rally:m.rally,ai:{}};setup();reblock();n.first=1;n.keep=keep;return}
+ if(m.t==='s'&&G?.mp){apply(m);if(n.first){n.first=0;if(!n.keep)cam={x:34.5,y:8,z:W<600?.85:1.1};look();play();say(n.keep?'Reconnected':'Battle joined. Your reef is at the upper right.')}return}
+ if(m.t==='end'&&G?.mp){G.done=1;run=false;G.t=+m.at||0;G.got=+m.got||0;G.lost=m.lost;over(m.won)}}
+function apply(m){const first=net.first;G.t=m.at;G.money[0]=m.m;G.got=m.got;G.lost=m.lost;m.q.forEach((q,i)=>G.q[0][i?'hatch':'heart']=q.filter(j=>KS[j[0]]).map(j=>({k:KS[j[0]],p:j[1]})));
+ for(let i=0;i<m.p.length;i+=2)G.pearl[m.p[i]]=m.p[i+1]*10;let re=false;const now=new Set();
+ for(const[id,s,ki,x,y,a,hp,f,z]of m.e){const k=KS[ki],d=D[k];if(!d)continue;now.add(id);let e=byId.get(id);
+  if(!e){e={id,s,k,x:x/100,y:y/100,a:a/50,hp,cd:0,o:{t:'idle'}};if(d.b){e.b=1;e.cx=Math.round(e.x-d.w/2);e.cy=Math.round(e.y-d.h/2);e.g=z/100;re=true;if(!s)e.seen=1}G.ents.push(e);byId.set(id,e);if(!s&&!first&&!e.b)beep(520,.1,'sine',.06,780)}
+  if(hp<e.hp-.5){e.fl=.12;if(!s&&(e.b||k==='barge')&&G.t-(G.al||-99)>14){G.al=G.t;ping={x:e.x,y:e.y,t:4};say(e.b?'Your base is under attack':'A whale is under attack',1);beep(220,.25,'sawtooth',.05,160)}}
+  e.hp=hp;e.X=x/100;e.Y=y/100;e.A=a/50;e.mv=f&1;e.eat=f&2;if(d.b){if(e.g<1&&z>=100&&!s){say(d.n+' is ready');beep(440,.12,'sine',.06,660)}e.g=z/100}else e.load=z}
+ for(const e of [...G.ents])if(!now.has(e.id)){byId.delete(e.id);sel.delete(e.id);G.ents.splice(G.ents.indexOf(e),1);boom(e.x,e.y,e.b?1.7:.8,P[e.s]);if(e.b)re=true}
+ if(re)reblock();
+ for(const[id,sx,sy,tx,ty,to,d]of m.sh){const e=byId.get(id);if(!e)continue;e.rc=.15;const lob=e.k==='lobber';shots.push({sx,sy,tx,ty,id:to,k:e.k,s:e.s,p:0,d:max(.05,d),lob});if(vis[I(floor(e.x),floor(e.y))])beep(lob?150:e.k==='manta'?330:620,lob?.2:.07,lob?'triangle':'square',.022,lob?70:200)}}
+let gv=0,gs=0;function gtick(dt){const k=1-Math.exp(-dt*11);for(const e of G.ents){if(e.fl>0)e.fl-=dt;if(e.rc>0)e.rc-=dt;if(e.X!=null&&!e.b){e.x+=(e.X-e.x)*k;e.y+=(e.Y-e.y)*k;if(e.mv)e.w=(e.w||0)+dt}if(e.A!=null){let d=(e.A-e.a)%TAU;if(d>PI)d-=TAU;if(d<-PI)d+=TAU;e.a+=d*k}}
+ for(const s of shots){const t=get(s.id);if(t&&!s.lob){s.tx=t.x;s.ty=t.y}s.p+=dt/s.d;if(s.p>=1)fx.push({x:s.tx,y:s.ty,vx:0,vy:0,l:.3,m:.3,ring:s.lob?1.3:.35})}shots=shots.filter(s=>s.p<1);
+ gv+=dt;if(gv>.2){gv=0;look()}gs+=dt;if(gs>=1){gs-=1;hist.push(G.got);if(hist.length>31)hist.shift()}}
+$('hostb').onclick=hostRoom;$('joinf').onsubmit=e=>{e.preventDefault();$('room').blur();joinRoom($('room').value)};
+$('leave').onclick=()=>{const was=G?.mp;drop('Each player uses their own phone or computer, on the same Wi-Fi or anywhere on the internet.');if(was)menu('Dry Tide','Pick a level to play alone, or start another battle online.',!$('cont').hidden)};
+$('again').onclick=()=>{if(net?.host&&net.up)start()};
+$('share').onclick=async()=>{const u=location.href.split('#')[0]+'#room-'+net.code;try{if(navigator.share&&matchMedia('(pointer:coarse)').matches)await navigator.share({title:'Dry Tide',text:'Join my Dry Tide battle',url:u});else{await navigator.clipboard.writeText(u);note('Invite link copied. Send it to the other player and keep this page open.')}}catch(e){if(e?.name!=='AbortError')note('Send them this link: '+u)}};
+addEventListener('pagehide',()=>{if(net&&!(G?.mp&&!G.done))tell({t:'bye'})});
+
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({g:pack()}));
 const boot=d=>{let s=d?.g;if(!s)try{s=localStorage.getItem('drytide')}catch{}if(s&&restore(s))menu('Dry Tide','You have a battle under way. Pick it up, or start a new one.',1)};
+const inv=/^#room-([a-z]{5})$/i.exec(location.hash);if(inv){$('room').value=inv[1].toUpperCase();$('nmsg').textContent='You have been invited to a battle. Tap Join to connect.'}
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 document.fonts?.ready.then(hero);requestAnimationFrame(frame);
-window.dryTide={sim(s){for(let i=0;i<s*30&&run;i++)tick(1/30);return{t:G.t,money:G.money.map(floor),ents:G.ents.reduce((o,e)=>(o[e.s+e.k]=(o[e.s+e.k]||0)+1,o),{}),waves:G.ai.n,lost:G.lost,run}},get G(){return G},order(k,x,y){return putB(0,k,x,y)},can:canPlace,train,sel,ordr:order};
+window.dryTide={sim(s){for(let i=0;i<s*30&&run;i++)tick(1/30);return{t:G.t,money:G.money.map(floor),ents:G.ents.reduce((o,e)=>(o[e.s+e.k]=(o[e.s+e.k]||0)+1,o),{}),waves:G.ai.n,lost:G.lost,run}},get G(){return G},get net(){return net},order(k,x,y){return putB(0,k,x,y)},can:canPlace,train,sel,ordr:order};
 }</script></body></html>
